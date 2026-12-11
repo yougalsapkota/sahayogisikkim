@@ -3,9 +3,7 @@
 <title>Sahayogi</title>
 <meta name="description" content="Sahayogi: anonymous, moderated peer support chat in English and Nepali.">
 <meta name="theme-color" content="#0b8ca0">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%230ea5b7%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%230b7f9e%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22112%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpath%20d%3D%22M256%20112c-88%200-156%2058-156%20132%200%2040%2020%2076%2052%20100l-14%2062%2066-36c16%204%2034%206%2052%206%2088%200%20156-58%20156-132S344%20112%20256%20112z%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M256%20306s-62-38-62-80c0-22%2016-38%2036-38%2012%200%2022%206%2026%2016%204-10%2014-16%2026-16%2020%200%2036%2016%2036%2038%200%2042-62%2080-62%2080z%22%20fill%3D%22%23e8962e%22%2F%3E%3C%2Fsvg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* VOICE: calm, clean and trustworthy; a shipped messenger, nothing extra on screen
@@ -113,6 +111,7 @@ details.art{border-top:1px solid var(--line);padding:10px 0}details.art:first-of
 .qh{max-width:760px;margin:0 auto 10px;font-size:12px;font-weight:600;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
 #rlist .rp,#rlist>.sys{max-width:760px;margin-left:auto;margin-right:auto}
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bb.pend{opacity:.75}.bb.pend time::after{content:"";display:inline-block;width:9px;height:9px;margin-left:4px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .9s linear infinite;vertical-align:-1px}
 .tick{width:15px;height:11px;margin-left:3px;vertical-align:-1px}
 .emo{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:grid;place-items:center;color:var(--mute);flex:none}.emo:hover{background:var(--soft);color:var(--ink)}
 .emopick{position:absolute;bottom:72px;left:clamp(12px,5vw,64px);background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 40px rgba(16,24,40,.16);padding:8px;display:grid;grid-template-columns:repeat(8,40px);gap:2px;z-index:5;animation:fi .14s ease-out}
@@ -297,8 +296,161 @@ details.art{border-top:1px solid var(--line);padding:10px 0}details.art:first-of
  <div class="acts"><button class="sec" id="rCancel" data-t>Cancel</button><button class="pri" id="rSend" data-t>Send report</button></div>
 </div></div>
 
-<script>window.__sahayogiReady=new Promise(r=>window.__sahayogiResolve=r);window.claude={use:n=>window.__sahayogiReady.then(rt=>rt.use(n))};</script>
-<script type="module" src="/src/runtime.js"></script>
+<!-- ================= SAHAYOGI SETTINGS: paste your Firebase values here ================= -->
+<script>
+window.SAHAYOGI_CONFIG = {
+  firebase: {
+    apiKey: "PASTE_API_KEY",
+    authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
+    projectId: "PASTE_PROJECT_ID",
+    appId: "PASTE_APP_ID"
+  },
+  // Optional Claude AI check. Leave empty to use the built-in word filter only.
+  aiUrl: ""
+};
+</script>
+<!-- ======================================================================================= -->
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.0/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.0/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.0/firebase-firestore-compat.js"></script>
+<script>
+/* Sahayogi runtime: Firebase database, anonymous sign-in and the optional AI check. */
+(function () {
+const CFG = window.SAHAYOGI_CONFIG || {};
+const config = CFG.firebase || {};
+const AI_URL = (CFG.aiUrl || '').trim();
+const env = { VITE_USE_EMULATORS: CFG.useEmulators ? '1' : '' };
+let resolveRt; const rtP = new Promise((r) => (resolveRt = r));
+window.claude = { use: (n) => rtP.then((rt) => rt.use(n)) };
+
+async function boot() {
+  if (!config.apiKey || !config.projectId || /PASTE_/.test(config.apiKey + config.projectId)) {
+    console.warn('[sahayogi] Firebase is not set up yet. Paste your Firebase values into SAHAYOGI_CONFIG at the top of index.html.');
+    const note = () => { const n = document.createElement('div'); n.textContent = 'Setup needed: paste your Firebase settings at the top of index.html (see the setup guide).'; n.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#fff6dc;color:#2b1700;border:1px solid #e8962e;border-radius:10px;padding:10px 14px;font:600 14px Inter,system-ui,sans-serif'; document.body.append(n); };
+    document.body ? note() : addEventListener('DOMContentLoaded', note);
+    return { use: async () => null };
+  }
+  firebase.initializeApp(config);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  if (env.VITE_USE_EMULATORS === '1') { // local testing with `npm run emulators`
+    auth.useEmulator('http://127.0.0.1:9099');
+    db.useEmulator('127.0.0.1', 8080);
+  }
+
+  // The artifact database merges nested maps on update(), e.g. update({rx:{[uid]:'❤'}})
+  // adds one reaction without wiping the others. Firestore would replace the whole map,
+  // so turn nested maps into dotted field paths ('rx.uid') and null inside a map into a delete.
+  const FV = firebase.firestore.FieldValue;
+  const proto = firebase.firestore.DocumentReference.prototype;
+  const rawUpdate = proto.update;
+  const isMap = (v) => v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
+  const flatten = (obj, pre = '', out = {}) => {
+    for (const [k, v] of Object.entries(obj)) {
+      const key = pre ? pre + '.' + k : k;
+      if (isMap(v) && Object.keys(v).length) flatten(v, key, out);
+      else out[key] = v === null && pre ? FV.delete() : v;
+    }
+    return out;
+  };
+  proto.update = function (data, ...rest) {
+    return rest.length || !isMap(data) ? rawUpdate.call(this, data, ...rest) : rawUpdate.call(this, flatten(data));
+  };
+
+  // Wait for a saved session, otherwise sign in anonymously. The anonymous id is
+  // kept in the browser, so a person keeps the same alias between visits.
+  const current = await new Promise((resolve) => {
+    const off = auth.onAuthStateChanged((u) => { off(); resolve(u); });
+  });
+  let fbUser = current;
+  if (!fbUser) {
+    try { fbUser = (await auth.signInAnonymously()).user; }
+    catch (e) { console.error('[sahayogi] sign-in failed', e); return { use: async () => null }; }
+  }
+
+  let ownerP = null;
+  const isOwner = () => (ownerP ||= db.doc('admins/' + fbUser.uid).get().then((s) => s.exists).catch(() => false));
+
+  const user = {
+    id: async () => fbUser.uid,
+    isOwner,
+    can: async () => true,
+  };
+
+  // AI: ask the server once whether a Claude key is configured.
+  let aiOn = false;
+  if (AI_URL) try { const r = await fetch(AI_URL, { method: 'GET' }); aiOn = r.ok && (await r.json()).enabled === true; } catch (e) { aiOn = false; }
+
+  async function callAI(prompt, json, opts = {}) {
+    const token = await fbUser.getIdToken();
+    const r = await fetch(AI_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify({ prompt: String(prompt), json: !!json }),
+      signal: opts.signal,
+    });
+    if (r.status === 503) { const e = new Error('AI is turned off'); e.code = 'not_granted'; throw e; }
+    if (!r.ok) { const e = new Error('AI request failed: ' + r.status); e.code = 'ai_error'; throw e; }
+    return r.json();
+  }
+  let sample = null;
+  if (aiOn) {
+    sample = (prompt, opts) => callAI(prompt, false, opts).then((r) => ({ text: r.text || '' }));
+    sample.json = (prompt, opts) => callAI(prompt, true, opts).then((r) => r.json ?? null);
+  }
+
+  window.__sahayogi = { auth, db, firebase };
+  adminPanel(auth, db, firebase, isOwner);
+
+  const caps = { db, user, sample };
+  return { use: async (name) => caps[name] ?? null };
+}
+
+// Admin sign-in lives at  /?admin  so it never shows to normal visitors.
+function adminPanel(auth, db, firebase, isOwner) {
+  if (!new URLSearchParams(location.search).has('admin')) return;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;max-width:360px;background:#fff;border:1px solid #eaecf0;border-radius:14px;box-shadow:0 12px 40px rgba(16,24,40,.18);padding:16px;font:14px/1.5 Inter,system-ui,sans-serif;color:#101828';
+  document.body.append(box);
+  const render = async () => {
+    const u = auth.currentUser;
+    const admin = await isOwner();
+    const google = u && u.providerData.some((p) => p.providerId === 'google.com');
+    box.innerHTML = '';
+    const h = document.createElement('b'); h.textContent = 'Sahayogi admin'; box.append(h);
+    const p = document.createElement('p'); p.style.margin = '6px 0 10px';
+    if (admin) p.textContent = 'You are an admin on this device. Use the shield button in the header for admin tools.';
+    else if (google) p.innerHTML = 'Signed in. To become an admin, open Firebase console → Firestore → collection <b>admins</b> → add a document whose ID is the code below, then reload this page.';
+    else p.textContent = 'Sign in with Google so your admin access works on any device.';
+    box.append(p);
+    if (google && !admin) {
+      const code = document.createElement('code'); code.textContent = u.uid;
+      code.style.cssText = 'display:block;padding:8px;background:#f2f6f7;border-radius:8px;word-break:break-all;user-select:all';
+      box.append(code);
+    }
+    if (!google) {
+      const b = document.createElement('button'); b.textContent = 'Sign in with Google';
+      b.style.cssText = 'background:#0b8ca0;color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600;cursor:pointer';
+      b.onclick = async () => {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        try { await auth.currentUser.linkWithPopup(provider); }
+        catch (e) {
+          if (e.code === 'auth/credential-already-in-use' && e.credential) await auth.signInWithCredential(e.credential);
+          else { p.textContent = 'Sign-in failed: ' + (e.code || e.message); return; }
+        }
+        location.reload();
+      };
+      box.append(b);
+    }
+  };
+  render();
+}
+
+
+boot().then(resolveRt, (e) => { console.error(e); resolveRt({ use: async () => null }); });
+})();
+
+</script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -337,14 +489,14 @@ const NE={
 "It sounds like you're going through something really painful. You deserve support from someone trained to help, and you can reach them right now, for free.":'तपाईं निकै पीडादायी अवस्थाबाट गुज्रिरहनुभएको जस्तो लाग्छ। तपाईं प्रशिक्षित व्यक्तिको सहयोग पाउन योग्य हुनुहुन्छ, र अहिल्यै निःशुल्क सम्पर्क गर्न सक्नुहुन्छ।',
 'Every message is checked by a word filter and by Claude before it is sent.':'हरेक सन्देश पठाउनु अघि शब्द फिल्टर र Claude ले जाँच गर्छन्।','Every message is checked by a safety filter before it is sent.':'हरेक सन्देश पठाउनु अघि सुरक्षा फिल्टरले जाँच गर्छ।',
 'Your access is paused because of reports from other people.':'अरूको रिपोर्टका कारण तपाईंको पहुँच रोकिएको छ।',"Sahayogi couldn't connect. Check your internet and reload the page.":'सहयोगी जडान हुन सकेन। इन्टरनेट जाँचेर पेज फेरि खोल्नुहोस्।',
-'You can read, but to send messages ask the person who runs Sahayogi to share it with you as a Contributor.':'तपाईं पढ्न सक्नुहुन्छ, तर सन्देश पठाउन सहयोगी चलाउने व्यक्तिलाई तपाईंसँग Contributor को रूपमा सेयर गर्न भन्नुहोस्।',
+'You can read here, but claude.ai only lets people the owner has invited to edit send messages. Ask the owner for an invite.':'तपाईं यहाँ पढ्न सक्नुहुन्छ, तर claude.ai मा मालिकले सम्पादन गर्न निम्तो दिएका व्यक्तिले मात्र सन्देश पठाउन सक्छन्। मालिकसँग निम्तो माग्नुहोस्।',
 "Couldn't send. Check your connection and try again.":'पठाउन सकिएन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।','Sahayogi is full right now. Please try again later.':'सहयोगी अहिले भरिएको छ। पछि प्रयास गर्नुहोस्।',
 "For everyone's safety, phone numbers, links and social handles can't be shared here.":'सबैको सुरक्षाका लागि यहाँ फोन नम्बर, लिंक र सामाजिक सञ्जालका आईडी सेयर गर्न पाइँदैन।',
 "Messages that put someone down or tell them to hurt themselves aren't allowed. Try saying it with kindness.":'कसैलाई होच्याउने वा आफूलाई हानि गर्न भन्ने सन्देश पठाउन पाइँदैन। दयालु भएर भन्ने प्रयास गर्नुहोस्।',
 "Sexual or flirty messages aren't allowed. Sahayogi is only for support.":'यौनजन्य वा फ्लर्ट गर्ने सन्देश पठाउन पाइँदैन। सहयोगी केवल सहयोगका लागि हो।',
 "That message has language Sahayogi doesn't allow. Try saying it another way; kindness helps you both.":'त्यो सन्देशमा सहयोगीमा अनुमति नभएको भाषा छ। अर्को तरिकाले भन्ने प्रयास गर्नुहोस्।',
 "That doesn't fit Sahayogi's guidelines. Try saying it more kindly.":'यो सहयोगीका नियम अनुसार छैन। अझ दयालु भएर भन्ने प्रयास गर्नुहोस्।',
-'just now':'भर्खरै',"Wellbeing":"स्वास्थ्य र खुसी","Self-help":"आत्म-सहयोग","Mood check-in, breathing and short reads":"मुड जाँच, सास अभ्यास र छोटा लेख","Dashboard":"ड्यासबोर्ड","Moderation queue":"निगरानी सूची","Private to you. Nothing here is shared.":"यो तपाईंको मात्र हो। यहाँको केही पनि सेयर हुँदैन।","How are you feeling today?":"आज तपाईंलाई कस्तो लागिरहेको छ?","One tap. Only you can see this.":"एक पटक थिच्नुहोस्। यो तपाईंले मात्र देख्नुहुन्छ।","Breathe with me":"मसँगै सास फेर्नुहोस्","Follow the circle: in for 4, hold for 4, out for 6.":"घेरासँगै: ४ सम्म सास लिनुहोस्, ४ सम्म रोक्नुहोस्, ६ सम्म छोड्नुहोस्।","Grounding: 5-4-3-2-1":"ग्राउन्डिङ: ५-४-३-२-१","When everything feels too much, notice:":"सबै कुरा धेरै भारी लाग्दा, ध्यान दिनुहोस्:","Short reads":"छोटा लेखहरू","Ready":"तयार","Stop":"रोक्नुहोस्","Breathe in":"सास लिनुहोस्","Hold":"रोक्नुहोस्","Breathe out":"सास छोड्नुहोस्","5 things you can see":"५ कुरा जुन तपाईं देख्न सक्नुहुन्छ","4 things you can touch":"४ कुरा जुन छुन सक्नुहुन्छ","3 things you can hear":"३ कुरा जुन सुन्न सक्नुहुन्छ","2 things you can smell":"२ कुरा जुन सुँघ्न सक्नुहुन्छ","1 thing you can taste":"१ कुरा जुन चाख्न सक्नुहुन्छ","When anxiety rises":"चिन्ता बढ्दा","Anxiety is your body trying to protect you. Slow your breathing and make the out-breath longer than the in-breath. Name what you feel without judging it. Remind yourself: this feeling is strong, but it will pass.":"चिन्ता भनेको तपाईंको शरीरले तपाईंलाई जोगाउन खोज्नु हो। सास बिस्तारै फेर्नुहोस् र सास छोड्ने समय लिनेभन्दा लामो बनाउनुहोस्। आफूलाई के महसुस भइरहेको छ, बिना दोष नाम दिनुहोस्। आफैंलाई सम्झाउनुहोस्: यो अनुभूति बलियो छ, तर यो बित्नेछ।","Sleeping better":"राम्रो निद्राका लागि","Wake up at the same time every day, even after a bad night. Put screens away 30 minutes before bed. If worries keep you awake, write them down and tell yourself you will deal with them tomorrow.":"नराम्रो रात बितेपछि पनि हरेक दिन एउटै समयमा उठ्नुहोस्। सुत्नुभन्दा ३० मिनेट अघि मोबाइल र स्क्रिन टाढा राख्नुहोस्। चिन्ताले निद्रा नलागे, ती कुरा लेख्नुहोस् र भोलि सोच्छु भनेर आफैंलाई भन्नुहोस्।","Being kind to yourself":"आफूप्रति दयालु बन्नु","Talk to yourself the way you would talk to a good friend. Small steps count: a shower, a short walk, a glass of water. Asking for help is a sign of strength, not weakness.":"असल साथीसँग बोलेजस्तै आफूसँग बोल्नुहोस्। साना कदमहरू पनि महत्त्वपूर्ण छन्: नुहाउनु, छोटो हिँडाइ, एक गिलास पानी। मद्दत माग्नु कमजोरी होइन, बल हो।","Listener":"लिस्नर","online":"अनलाइन","Reply":"जवाफ","Make Listener":"लिस्नर बनाउनुहोस्","Remove Listener":"लिस्नरबाट हटाउनुहोस्","Talk to a Listener":"लिस्नरसँग कुरा गर्नुहोस्","A verified volunteer who is here to listen.":"सुन्नका लागि तयार प्रमाणित स्वयंसेवक।","Request":"अनुरोध","Be available as a Listener":"लिस्नरको रूपमा उपलब्ध हुनुहोस्","Get connected with someone who asked for support.":"सहयोग मागेको व्यक्तिसँग जोडिनुहोस्।","Go online":"अनलाइन हुनुहोस्","Looking for a Listener…":"लिस्नर खोज्दै…","Available as a Listener":"लिस्नरको रूपमा उपलब्ध","Someone who needs support will be connected to you.":"सहयोग चाहिने व्यक्ति तपाईंसँग जोडिनुहुनेछ।","Online now":"अहिले अनलाइन","Active today":"आज सक्रिय","Messages today":"आजका सन्देश","Blocked in 7 days":"७ दिनमा रोकिएका","Open reports":"खुला रिपोर्ट","Listeners":"लिस्नरहरू",'Peer support':'साथी सहयोग','Delete for everyone':'सबैका लागि मेटाउनुहोस्','Tap again to delete':'मेटाउन फेरि थिच्नुहोस्','Message deleted':'सन्देश मेटियो','Be the first to say hello':'पहिलो नमस्ते तपाईं भन्नुहोस्','Tap a starter or write your own.':'तलको कुनै वाक्य छान्नुहोस् वा आफैं लेख्नुहोस्।',"Hi, I'm new here.":'नमस्ते, म यहाँ नयाँ हुँ।','Is anyone around to talk?':'कोही कुरा गर्न हुनुहुन्छ?','Today has been a hard day.':'आजको दिन गाह्रो भयो।','Today':'आज','Yesterday':'हिजो','A safe place to talk':'कुरा गर्ने सुरक्षित ठाउँ','Join a group chat to talk right away, or start a private chat with one random person.':'तुरुन्तै कुरा गर्न कुनै समूहमा जानुहोस्, वा एक जना अपरिचित व्यक्तिसँग निजी कुराकानी सुरु गर्नुहोस्।','Anonymous':'गुमनाम','Moderated':'सुरक्षित निगरानी','Free':'निःशुल्क','Admin message':'एडमिन सन्देश','Pin a message for everyone':'सबैका लागि सन्देश राख्नुहोस्','yesterday':'हिजो','Saved':'सेभ भयो'};
+'just now':'भर्खरै','Sending…':'पठाउँदै…',"Wellbeing":"स्वास्थ्य र खुसी","Self-help":"आत्म-सहयोग","Mood check-in, breathing and short reads":"मुड जाँच, सास अभ्यास र छोटा लेख","Dashboard":"ड्यासबोर्ड","Moderation queue":"निगरानी सूची","Private to you. Nothing here is shared.":"यो तपाईंको मात्र हो। यहाँको केही पनि सेयर हुँदैन।","How are you feeling today?":"आज तपाईंलाई कस्तो लागिरहेको छ?","One tap. Only you can see this.":"एक पटक थिच्नुहोस्। यो तपाईंले मात्र देख्नुहुन्छ।","Breathe with me":"मसँगै सास फेर्नुहोस्","Follow the circle: in for 4, hold for 4, out for 6.":"घेरासँगै: ४ सम्म सास लिनुहोस्, ४ सम्म रोक्नुहोस्, ६ सम्म छोड्नुहोस्।","Grounding: 5-4-3-2-1":"ग्राउन्डिङ: ५-४-३-२-१","When everything feels too much, notice:":"सबै कुरा धेरै भारी लाग्दा, ध्यान दिनुहोस्:","Short reads":"छोटा लेखहरू","Ready":"तयार","Stop":"रोक्नुहोस्","Breathe in":"सास लिनुहोस्","Hold":"रोक्नुहोस्","Breathe out":"सास छोड्नुहोस्","5 things you can see":"५ कुरा जुन तपाईं देख्न सक्नुहुन्छ","4 things you can touch":"४ कुरा जुन छुन सक्नुहुन्छ","3 things you can hear":"३ कुरा जुन सुन्न सक्नुहुन्छ","2 things you can smell":"२ कुरा जुन सुँघ्न सक्नुहुन्छ","1 thing you can taste":"१ कुरा जुन चाख्न सक्नुहुन्छ","When anxiety rises":"चिन्ता बढ्दा","Anxiety is your body trying to protect you. Slow your breathing and make the out-breath longer than the in-breath. Name what you feel without judging it. Remind yourself: this feeling is strong, but it will pass.":"चिन्ता भनेको तपाईंको शरीरले तपाईंलाई जोगाउन खोज्नु हो। सास बिस्तारै फेर्नुहोस् र सास छोड्ने समय लिनेभन्दा लामो बनाउनुहोस्। आफूलाई के महसुस भइरहेको छ, बिना दोष नाम दिनुहोस्। आफैंलाई सम्झाउनुहोस्: यो अनुभूति बलियो छ, तर यो बित्नेछ।","Sleeping better":"राम्रो निद्राका लागि","Wake up at the same time every day, even after a bad night. Put screens away 30 minutes before bed. If worries keep you awake, write them down and tell yourself you will deal with them tomorrow.":"नराम्रो रात बितेपछि पनि हरेक दिन एउटै समयमा उठ्नुहोस्। सुत्नुभन्दा ३० मिनेट अघि मोबाइल र स्क्रिन टाढा राख्नुहोस्। चिन्ताले निद्रा नलागे, ती कुरा लेख्नुहोस् र भोलि सोच्छु भनेर आफैंलाई भन्नुहोस्।","Being kind to yourself":"आफूप्रति दयालु बन्नु","Talk to yourself the way you would talk to a good friend. Small steps count: a shower, a short walk, a glass of water. Asking for help is a sign of strength, not weakness.":"असल साथीसँग बोलेजस्तै आफूसँग बोल्नुहोस्। साना कदमहरू पनि महत्त्वपूर्ण छन्: नुहाउनु, छोटो हिँडाइ, एक गिलास पानी। मद्दत माग्नु कमजोरी होइन, बल हो।","Listener":"लिस्नर","online":"अनलाइन","Reply":"जवाफ","Make Listener":"लिस्नर बनाउनुहोस्","Remove Listener":"लिस्नरबाट हटाउनुहोस्","Talk to a Listener":"लिस्नरसँग कुरा गर्नुहोस्","A verified volunteer who is here to listen.":"सुन्नका लागि तयार प्रमाणित स्वयंसेवक।","Request":"अनुरोध","Be available as a Listener":"लिस्नरको रूपमा उपलब्ध हुनुहोस्","Get connected with someone who asked for support.":"सहयोग मागेको व्यक्तिसँग जोडिनुहोस्।","Go online":"अनलाइन हुनुहोस्","Looking for a Listener…":"लिस्नर खोज्दै…","Available as a Listener":"लिस्नरको रूपमा उपलब्ध","Someone who needs support will be connected to you.":"सहयोग चाहिने व्यक्ति तपाईंसँग जोडिनुहुनेछ।","Online now":"अहिले अनलाइन","Active today":"आज सक्रिय","Messages today":"आजका सन्देश","Blocked in 7 days":"७ दिनमा रोकिएका","Open reports":"खुला रिपोर्ट","Listeners":"लिस्नरहरू",'Peer support':'साथी सहयोग','Delete for everyone':'सबैका लागि मेटाउनुहोस्','Tap again to delete':'मेटाउन फेरि थिच्नुहोस्','Message deleted':'सन्देश मेटियो','Be the first to say hello':'पहिलो नमस्ते तपाईं भन्नुहोस्','Tap a starter or write your own.':'तलको कुनै वाक्य छान्नुहोस् वा आफैं लेख्नुहोस्।',"Hi, I'm new here.":'नमस्ते, म यहाँ नयाँ हुँ।','Is anyone around to talk?':'कोही कुरा गर्न हुनुहुन्छ?','Today has been a hard day.':'आजको दिन गाह्रो भयो।','Today':'आज','Yesterday':'हिजो','A safe place to talk':'कुरा गर्ने सुरक्षित ठाउँ','Join a group chat to talk right away, or start a private chat with one random person.':'तुरुन्तै कुरा गर्न कुनै समूहमा जानुहोस्, वा एक जना अपरिचित व्यक्तिसँग निजी कुराकानी सुरु गर्नुहोस्।','Anonymous':'गुमनाम','Moderated':'सुरक्षित निगरानी','Free':'निःशुल्क','Admin message':'एडमिन सन्देश','Pin a message for everyone':'सबैका लागि सन्देश राख्नुहोस्','yesterday':'हिजो','Saved':'सेभ भयो'};
 const T=s=>lang==='ne'&&NE[s]||s;
 const TF={
  connected:n=>lang==='ne'?`तपाईं अब ${n} सँग जोडिनुभयो। कोमल बन्नुहोस्; तपाईं दुवै मान्छे हो। कुराकानी सकिएपछि यो मेटिन्छ।`:`You're now connected with ${n}. Be gentle; you're both human. This chat is deleted when it ends.`,
@@ -414,7 +566,7 @@ Message:
 <<<MSG>>>`;
 async function aiCheck(text){
  if(!sample)return null;
- const ac=new AbortController(),t=setTimeout(()=>ac.abort(),9000);
+ const ac=new AbortController(),t=setTimeout(()=>ac.abort(),5000);
  try{const v=await sample.json(AIP.replace('Message:','Write "reason" in '+(lang==='ne'?'Nepali (Devanagari script)':'English')+'.\nMessage:').replace('MSG',text.replace(/>>>|<<</g,'')),{modelTier:'quick',cache:false,signal:ac.signal});return v&&typeof v.allow==='boolean'?v:null}
  catch(e){if(e&&e.code==='not_granted'){sample=null;aiNote()}return null}
  finally{clearTimeout(t)}
@@ -425,7 +577,7 @@ async function aiCheck(text){
 /* ---------- state ---------- */
 let db=null,user=null,sample=null,me=null,owner=false,ready=false,banned=false,canWrite=true;
 let handle={alias:'',color:''},cur=null,gUnsub=null,nodes=new Map(),busy=false,lastSend=0,strikes=0,cool=0,shNoted=new Set();
-let listeners=new Set(),pres=[],presState={},pw=Promise.resolve(),lastTyp=0,replyTo=null,moods={},qmode='any',dash=null;
+let listeners=new Set(),moodLocal=(()=>{try{return JSON.parse(localStorage.getItem('sahayogi-mood')||'{}')}catch(e){return{}}})(),pres=[],presState={},pw=Promise.resolve(),lastTyp=0,replyTo=null,moods={...moodLocal},qmode='any',dash=null;
 let queue=null,qUnsub=null,qHb=null,qTick=null,waiting=false,since=0,blocks=new Set(),tried=new Set(),attempt=null,room=null,repUnsub=null,report=null,notice=null;
 const last={},recent={},seenTs=JSON.parse(store.get('sahayogi-seen')||'{}');
 const agreed=()=>store.get('sahayogi-agree')==='1';
@@ -511,24 +663,24 @@ applyLang();if(!agreed())$('#welV').classList.add('on');
  for(const g of GROUPS)db.collection(`groups/${g.id}/msgs`).orderBy('ts','desc').limit(20).onSnapshot(s=>{last[g.id]=s.docs[0]?s.docs[0].data():null;recent[g.id]=s.docs.map(d=>d.data());if(cur&&cur.type==='group'&&cur.id===g.id){markSeen(g.id);headerSub()}renderGroups()},()=>{});
  db.collection('listeners').onSnapshot(s=>{listeners=new Set(s.docs.map(d=>d.id));renderDm();headerSub()},()=>{});
  db.collection('presence').onSnapshot(s=>{pres=s.docs.map(d=>({id:d.id,...d.data()}));headerSub();typingLine();if(dash)renderStats()},()=>{});
- db.collection('data/users/'+me).onSnapshot(s=>{moods={};s.docs.forEach(d=>{if(d.id.startsWith('mood-'))moods[d.id.slice(5)]=d.data().m});renderMood()},()=>{});
+ db.collection('data/users/'+me).onSnapshot(s=>{s.docs.forEach(d=>{if(d.id.startsWith('mood-'))moods[d.id.slice(5)]=d.data().m});renderMood()},()=>{});
  setInterval(()=>{if(presState.at)setPres(presState.at,true)},30000);setInterval(()=>{typingLine();headerSub()},2500);
  db.collection('blocks').onSnapshot(s=>{blocks=new Set(s.docs.map(d=>d.id));if(waiting)pair()},()=>{});
  db.doc('bans/'+me).onSnapshot(s=>{banned=!!s.exists;if(banned)warn('Your access is paused because of reports from other people.')},()=>{});
  renderNotice();
  const cw=await user.can('data.write').catch(()=>null);
- if(cw===false){canWrite=false;warn('You can read, but to send messages ask the person who runs Sahayogi to share it with you as a Contributor.','info')}
+ if(cw===false){canWrite=false;warn('You can read here, but claude.ai only lets people the owner has invited to edit send messages. Ask the owner for an invite.','info')}
  ready=true;renderDm();
  if(innerWidth>760&&!cur)openGroup('community');
 })();
-const writeMsg=e=>e&&e.code==='invalid_argument'?'You can read, but to send messages ask the person who runs Sahayogi to share it with you as a Contributor.':e&&e.code==='quota_exceeded'?'Sahayogi is full right now. Please try again later.':"Couldn't send. Check your connection and try again.";
+const writeMsg=e=>e&&e.code==='invalid_argument'?'You can read here, but claude.ai only lets people the owner has invited to edit send messages. Ask the owner for an invite.':e&&e.code==='quota_exceeded'?'Sahayogi is full right now. Please try again later.':"Couldn't send. Check your connection and try again.";
 function markSeen(gid){const lm=last[gid];if(lm&&lm.ts>(seenTs[gid]||0)){seenTs[gid]=lm.ts;store.set('sahayogi-seen',JSON.stringify(seenTs))}}
 
 /* ---------- conversation pane ---------- */
 function showPane(id){$('#emptyP').hidden=id!=='emptyP';$('#pane').hidden=id!=='pane';$('#repPane').hidden=id!=='repPane';$('#selfPane').hidden=id!=='selfPane';$('#app').classList.toggle('open',id!=='emptyP')}
 function closeConv(){setPres('');clearReply();if(gUnsub){gUnsub();gUnsub=null}cur=null;nodes=new Map();showPane('emptyP');renderGroups();renderDm()}
 $('#back').onclick=$('#back2').onclick=$('#back3').onclick=closeConv;
-function resetMsgs(){$('#jump').hidden=true;$('#jump').classList.remove('new');$('#msgs').textContent='';nodes=new Map();$('#menu').classList.remove('on')}
+function resetMsgs(){pend.clear();$('#jump').hidden=true;$('#jump').classList.remove('new');$('#msgs').textContent='';nodes=new Map();$('#menu').classList.remove('on')}
 function openGroup(gid,keep){
  const g=GROUPS.find(x=>x.id===gid);if(!g)return;
  if(gUnsub){gUnsub();gUnsub=null}
@@ -560,7 +712,7 @@ function renderList(docs,group){
  const m=$('#msgs'),near=m.scrollHeight-m.scrollTop-m.clientHeight<160,seen=new Set();let prev=null;
  for(const d of docs){seen.add(d.id);let n=nodes.get(d.id);
   if(n&&n._v!==d.data()){n._v=d.data();renderRx(n)}
-  if(!n){n=bubble(d.id,d.data(),group);nodes.set(d.id,n);if(prev)prev.after(n);else{const s=m.querySelector('.sys');s?s.after(n):m.prepend(n)}
+  if(!n){n=bubble(d.id,d.data(),group);nodes.set(d.id,n);const pb=pend.get(d.id);if(pb){pend.delete(d.id);pb.remove()}if(prev)prev.after(n);else{const s=m.querySelector('.sys');s?s.after(n):m.prepend(n)}
    const v=d.data();if(group&&v.sh&&v.from!==me&&!shNoted.has(cur.id)){shNoted.add(cur.id);sysNote(T('Someone here may be going through something very heavy. Reply gently, and share the helplines if it feels right.'),true,'Show helplines')}}
   prev=n}
  for(const[id,n]of nodes)if(!seen.has(id)){n.remove();nodes.delete(id)}
@@ -631,8 +783,8 @@ const MOODS=['😞','😕','😐','🙂','😄'];
 function renderMood(){const today=moods[dkey()];$('#moodTag').textContent=today?MOODS[today-1]:'';
  $('#moods').innerHTML=MOODS.map((e,i)=>`<button aria-pressed="${today===i+1}" aria-label="${i+1} of 5">${e}</button>`).join('');
  const w=$('#week');w.textContent='';for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const m=moods[dkey(d)],c=el('div'),bar=el('i',m?null:'none');bar.style.height=(m?m*18:4)+'px';c.append(m?MOODS[m-1]:'',bar,d.toLocaleDateString(loc(),{weekday:'narrow'}));w.append(c)}}
-$('#moods').onclick=async e=>{const b=e.target.closest('button');if(!b||!db||!me)return;const m=[...$('#moods').children].indexOf(b)+1;moods[dkey()]=m;renderMood();
- try{await db.doc(`data/users/${me}/mood-${dkey()}`).set({m,ts:Date.now()});toast(T('Saved'))}catch(err){toast(T("Couldn't save. Check your connection and try again."))}};
+$('#moods').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const m=[...$('#moods').children].indexOf(b)+1;if(m<1)return;moods[dkey()]=m;moodLocal[dkey()]=m;store.set('sahayogi-mood',JSON.stringify(moodLocal));renderMood();toast(T('Saved'));
+ if(db&&me&&canWrite)db.doc(`data/users/${me}/mood-${dkey()}`).set({m,ts:Date.now()}).catch(()=>{})};
 const STEPS=[['5 things you can see','#0ea5b7'],['4 things you can touch','#fb923c'],['3 things you can hear','#a78bfa'],['2 things you can smell','#60a5fa'],['1 thing you can taste','#34d399']];
 const ARTS=[['When anxiety rises','Anxiety is your body trying to protect you. Slow your breathing and make the out-breath longer than the in-breath. Name what you feel without judging it. Remind yourself: this feeling is strong, but it will pass.'],
  ['Sleeping better','Wake up at the same time every day, even after a bad night. Put screens away 30 minutes before bed. If worries keep you awake, write them down and tell yourself you will deal with them tomorrow.'],
@@ -664,28 +816,34 @@ async function moderate(text){
  if(ai){if(!ai.allow&&ai.category!=='ok')r={block:true,reason:ai.reason||T("That doesn't fit Sahayogi's guidelines. Try saying it more kindly.")};if(ai.selfHarm)r.sh=true}
  return r;
 }
+const pend=new Map();
 async function send(){
  const inp=$('#inp'),text=inp.value.trim();
- if(!text||!cur||busy)return;if(needAgree())return;
- if(!ready||!canWrite)return warn('You can read, but to send messages ask the person who runs Sahayogi to share it with you as a Contributor.','info');
+ if(!text||!cur)return;if(needAgree())return;
+ if(!ready||!canWrite)return warn('You can read here, but claude.ai only lets people the owner has invited to edit send messages. Ask the owner for an invite.','info');
  if(banned)return warn('Your access is paused because of reports from other people.');
  if(Date.now()<cool)return warn('Sending is paused for a moment. Take a breath.');
- if(cur.type==='group'&&Date.now()-lastSend<2500)return warn('Please wait a moment before sending again.');
  if(cur.type==='dm'&&(!room||room.gone))return;
- const target=cur;busy=true;$('#send').disabled=true;warn('Checking your message…','info');
+ const target=cur,re=replyTo?{...replyTo}:null,path=target.type==='group'?`groups/${target.id}/msgs`:`rooms/${room.rid}/msgs`;
+ const ref=db.collection(path).doc(),ts=Date.now();
+ // show it straight away
+ inp.value='';grow();syncSend();clearReply();warn('');presState.typ=0;
+ const pb=el('div','bb mine pend first');pb.dataset.from=me;pb.dataset.ts=ts;pb.append(el('div','tt',text),el('time',null,T('Sending…')));
+ const m=$('#msgs');m.querySelector('.eg')?.remove();m.append(pb);m.scrollTop=m.scrollHeight;pend.set(ref.id,pb);
  const r=await moderate(text);
- if(r.block){logBlock(r.cat||'ai');strikes++;if(strikes>=3){strikes=0;cool=Date.now()+120000;warn('Three messages were blocked, so sending is paused for 2 minutes. Take a breath and come back kindly.')}else{const e=$('#cWarn');e.textContent=r.reason;e.className='warn bad'}}
- else{try{
-   const data={from:me,text,ts:Date.now(),sh:!!r.sh};if(replyTo)data.re={...replyTo};
-   if(target.type==='group')await db.collection(`groups/${target.id}/msgs`).doc().set({...data,alias:handle.alias,color:handle.color});
-   else{if(!room||room.gone)throw 0;await db.collection(`rooms/${room.rid}/msgs`).doc().set(data)}
-   lastSend=Date.now();inp.value='';grow();warn('');clearReply();presState.typ=0;
-   if(r.sh){if(!shNoted.has('self')){shNoted.add('self');openHelp(true)}else sysNote(T('You matter. If things feel unbearable, please reach a helpline now.'),true,'Show helplines')}}
-  catch(e){warn(writeMsg(e))}}
- busy=false;syncSend();inp.focus();
+ if(r.block){pb.remove();pend.delete(ref.id);logBlock(r.cat||'ai');strikes++;
+  if(!inp.value){inp.value=text;grow();syncSend()}
+  if(strikes>=3){strikes=0;cool=Date.now()+120000;warn('Three messages were blocked, so sending is paused for 2 minutes. Take a breath and come back kindly.')}else{const e=$('#cWarn');e.textContent=r.reason;e.className='warn bad'}
+  return}
+ try{
+  const data={from:me,text,ts,sh:!!r.sh};if(re)data.re=re;
+  if(target.type==='group')Object.assign(data,{alias:handle.alias,color:handle.color});else if(!room||room.gone)throw 0;
+  await ref.set(data);lastSend=Date.now();
+  if(r.sh){if(!shNoted.has('self')){shNoted.add('self');openHelp(true)}else sysNote(T('You matter. If things feel unbearable, please reach a helpline now.'),true,'Show helplines')}}
+ catch(e){pb.remove();pend.delete(ref.id);if(!inp.value){inp.value=text;grow();syncSend()}warn(writeMsg(e))}
 }
 const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,130)+'px'};
-const syncSend=()=>{$('#send').disabled=busy||!$('#inp').value.trim()};
+const syncSend=()=>{$('#send').disabled=!$('#inp').value.trim()};
 $('#inp').addEventListener('input',()=>{grow();syncSend()});syncSend();
 $('#inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 $('#send').onclick=send;
@@ -698,7 +856,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('#emoP,#emoB'))$('#em
 /* ---------- 1:1 matching (background) ---------- */
 async function startWaiting(mode){qmode=typeof mode==='string'?mode:'any';
  if(needAgree()||!ready||waiting||room)return;
- if(!canWrite)return toast(T('You can read, but to send messages ask the person who runs Sahayogi to share it with you as a Contributor.'));
+ if(!canWrite)return toast(T('You can read here, but claude.ai only lets people the owner has invited to edit send messages. Ask the owner for an invite.'));
  if(banned)return toast(T('Your access is paused because of reports from other people.'));
  since=Date.now();
  try{await db.doc('queue/'+me).set({since,hb:Date.now(),mode:qmode})}catch(e){toast(T(writeMsg(e)));return}
