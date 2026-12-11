@@ -489,7 +489,7 @@ const NE={
 "It sounds like you're going through something really painful. You deserve support from someone trained to help, and you can reach them right now, for free.":'तपाईं निकै पीडादायी अवस्थाबाट गुज्रिरहनुभएको जस्तो लाग्छ। तपाईं प्रशिक्षित व्यक्तिको सहयोग पाउन योग्य हुनुहुन्छ, र अहिल्यै निःशुल्क सम्पर्क गर्न सक्नुहुन्छ।',
 'Every message is checked by a word filter and by Claude before it is sent.':'हरेक सन्देश पठाउनु अघि शब्द फिल्टर र Claude ले जाँच गर्छन्।','Every message is checked by a safety filter before it is sent.':'हरेक सन्देश पठाउनु अघि सुरक्षा फिल्टरले जाँच गर्छ।',
 'Your access is paused because of reports from other people.':'अरूको रिपोर्टका कारण तपाईंको पहुँच रोकिएको छ।',"Sahayogi couldn't connect. Check your internet and reload the page.":'सहयोगी जडान हुन सकेन। इन्टरनेट जाँचेर पेज फेरि खोल्नुहोस्।',
-'Sahayogi isn't connected yet. Please wait a moment and try again.':'सहयोगी अझै जडान भएको छैन। एकछिन पर्खेर फेरि प्रयास गर्नुहोस्।',
+'Sahayogi is not connected yet. Please wait a moment and try again.':'सहयोगी अझै जडान भएको छैन। एकछिन पर्खेर फेरि प्रयास गर्नुहोस्।',
 "Couldn't send. Check your connection and try again.":'पठाउन सकिएन। इन्टरनेट जाँचेर फेरि प्रयास गर्नुहोस्।','Sahayogi is full right now. Please try again later.':'सहयोगी अहिले भरिएको छ। पछि प्रयास गर्नुहोस्।',
 "For everyone's safety, phone numbers, links and social handles can't be shared here.":'सबैको सुरक्षाका लागि यहाँ फोन नम्बर, लिंक र सामाजिक सञ्जालका आईडी सेयर गर्न पाइँदैन।',
 "Messages that put someone down or tell them to hurt themselves aren't allowed. Try saying it with kindness.":'कसैलाई होच्याउने वा आफूलाई हानि गर्न भन्ने सन्देश पठाउन पाइँदैन। दयालु भएर भन्ने प्रयास गर्नुहोस्।',
@@ -669,11 +669,11 @@ applyLang();if(!agreed())$('#welV').classList.add('on');
  db.doc('bans/'+me).onSnapshot(s=>{banned=!!s.exists;if(banned)warn('Your access is paused because of reports from other people.')},()=>{});
  renderNotice();
  const cw=await user.can('data.write').catch(()=>null);
- if(cw===false){canWrite=false;warn('Sahayogi isn't connected yet. Please wait a moment and try again.','info')}
+ if(cw===false){canWrite=false;warn('Sahayogi is not connected yet. Please wait a moment and try again.','info')}
  ready=true;renderDm();
  if(innerWidth>760&&!cur)openGroup('community');
 })();
-const writeMsg=e=>e&&e.code==='invalid_argument'?'Sahayogi isn't connected yet. Please wait a moment and try again.':e&&e.code==='quota_exceeded'?'Sahayogi is full right now. Please try again later.':"Couldn't send. Check your connection and try again.";
+const writeMsg=e=>e&&e.code==='invalid_argument'?'Sahayogi is not connected yet. Please wait a moment and try again.':e&&e.code==='quota_exceeded'?'Sahayogi is full right now. Please try again later.':"Couldn't send. Check your connection and try again.";
 function markSeen(gid){const lm=last[gid];if(lm&&lm.ts>(seenTs[gid]||0)){seenTs[gid]=lm.ts;store.set('sahayogi-seen',JSON.stringify(seenTs))}}
 
 /* ---------- conversation pane ---------- */
@@ -820,7 +820,7 @@ const pend=new Map();
 async function send(){
  const inp=$('#inp'),text=inp.value.trim();
  if(!text||!cur)return;if(needAgree())return;
- if(!ready||!canWrite)return warn('Sahayogi isn't connected yet. Please wait a moment and try again.','info');
+ if(!ready||!canWrite)return warn('Sahayogi is not connected yet. Please wait a moment and try again.','info');
  if(banned)return warn('Your access is paused because of reports from other people.');
  if(Date.now()<cool)return warn('Sending is paused for a moment. Take a breath.');
  if(cur.type==='dm'&&(!room||room.gone))return;
@@ -856,7 +856,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('#emoP,#emoB'))$('#em
 /* ---------- 1:1 matching (background) ---------- */
 async function startWaiting(mode){qmode=typeof mode==='string'?mode:'any';
  if(needAgree()||!ready||waiting||room)return;
- if(!canWrite)return toast(T('Sahayogi isn't connected yet. Please wait a moment and try again.'));
+ if(!canWrite)return toast(T('Sahayogi is not connected yet. Please wait a moment and try again.'));
  if(banned)return toast(T('Your access is paused because of reports from other people.'));
  since=Date.now();
  try{await db.doc('queue/'+me).set({since,hb:Date.now(),mode:qmode})}catch(e){toast(T(writeMsg(e)));return}
